@@ -133,6 +133,7 @@ func SetupRoutes(server *Server, handlers Handlers, client *ent.Client, services
 			gin.WrapH(playground.Handler("AxonHub", server.Config.BasePath+adminGroupPath+"/graphql")),
 		)
 		adminGroup.POST("/invitations", handlers.Invitation.Create)
+		adminGroup.GET("/system/user-usage-details", handlers.System.UserUsageDetails)
 
 		adminGroup.POST("/codex/oauth/start", handlers.Codex.StartOAuth)
 		adminGroup.POST("/codex/oauth/exchange", handlers.Codex.Exchange)
