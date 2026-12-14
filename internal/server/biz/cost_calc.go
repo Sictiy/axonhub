@@ -222,7 +222,8 @@ func computeRealtimeUsageCost(usage *llm.Usage, priceItems []objects.ModelPriceI
 
 		item, sub := objects.CostItem{Quantity: quantity}, decimal.Zero
 		if quantity > 0 {
-			item, sub = computeItemSubtotal(quantity, it.Pricing)
+			// Realtime items are priced by their own usage, not by prompt context.
+			item, sub = computeItemSubtotalWithInput(quantity, 0, it.Pricing)
 		}
 		item.ItemCode = it.ItemCode
 		items = append(items, item)
