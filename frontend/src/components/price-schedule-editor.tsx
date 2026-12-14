@@ -976,7 +976,11 @@ const OverrideItemRow = memo(function OverrideItemRow({
                 </FormControl>
                 <SelectContent>
                   {availableItemCodes.map((code) => (
-                    <SelectItem key={code} value={code}>
+                    <SelectItem
+                      key={code}
+                      value={code}
+                      disabled={pricingMode === 'input_context_volume' && code.startsWith('realtime_')}
+                    >
                       {t(`price.itemCodes.${code}`, { defaultValue: code })}
                     </SelectItem>
                   ))}
@@ -1002,7 +1006,9 @@ const OverrideItemRow = memo(function OverrideItemRow({
                   <SelectItem value='usage_per_unit'>{t('price.mode_usage_per_unit')}</SelectItem>
                   <SelectItem value='usage_tiered'>{t('price.mode_usage_tiered')}</SelectItem>
                   <SelectItem value='usage_volume'>{t('price.mode_usage_volume')}</SelectItem>
-                  <SelectItem value='input_context_volume'>{t('price.mode_input_context_volume')}</SelectItem>
+                  {!currentCode?.startsWith('realtime_') && (
+                    <SelectItem value='input_context_volume'>{t('price.mode_input_context_volume')}</SelectItem>
+                  )}
                 </SelectContent>
               </Select>
             </FormItem>
