@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"testing"
 
+	"github.com/google/uuid"
 	"github.com/samber/lo"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -18,6 +19,7 @@ import (
 	"github.com/looplj/axonhub/llm/transformer"
 	"github.com/looplj/axonhub/llm/transformer/anthropic"
 	"github.com/looplj/axonhub/llm/transformer/deepseek"
+	"github.com/looplj/axonhub/llm/transformer/openai"
 	"github.com/looplj/axonhub/llm/transformer/openai/responses"
 	"github.com/looplj/axonhub/llm/transformer/shared"
 )
@@ -172,7 +174,8 @@ func TestOutboundTransformer_TransformRequest_SessionHeaderPrecedence(t *testing
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			request := &llm.Request{
-				Model: "glm-5.2",
+				Model:          "glm-5.2",
+				PromptCacheKey: lo.ToPtr("cache-session"),
 				Messages: []llm.Message{
 					{Role: "user", Content: llm.MessageContent{Content: lo.ToPtr("Hello")}},
 				},
@@ -188,17 +191,54 @@ func TestOutboundTransformer_TransformRequest_SessionHeaderPrecedence(t *testing
 	}
 }
 
-func TestOutboundTransformer_TransformRequest_GeneratesSessionHeader(t *testing.T) {
+func TestOutboundTransformer_TransformRequest_UsesPromptCacheKeyForSession(t *testing.T) {
 	tr := newTestTransformer(t)
+	ctx := context.Background()
 
-	httpReq, err := tr.TransformRequest(context.Background(), &llm.Request{
-		Model: "glm-5.2",
-		Messages: []llm.Message{
-			{Role: "user", Content: llm.MessageContent{Content: lo.ToPtr("Hello")}},
+	tests := []struct {
+		name    string
+		inbound transformer.Inbound
+		body    string
+	}{
+		{
+			name:    "openai/chat_completions",
+			inbound: openai.NewInboundTransformer(),
+			body:    `{"model":"deepseek-v4.1-flash","messages":[{"role":"user","content":"Hello"}],"prompt_cache_key":" stable-cache-key "}`,
 		},
-	})
+		{
+			name:    "openai/responses",
+			inbound: responses.NewInboundTransformer(),
+			body:    `{"model":"deepseek-v4.1-flash","input":"Hello","prompt_cache_key":" stable-cache-key "}`,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			for range 2 {
+				request, err := tt.inbound.TransformRequest(ctx, &httpclient.Request{
+					Headers: http.Header{"Content-Type": []string{"application/json"}},
+					Body:    []byte(tt.body),
+				})
+				require.NoError(t, err)
+
+				httpReq, err := tr.TransformRequest(ctx, request)
+				require.NoError(t, err)
+				assert.Equal(t, "stable-cache-key", httpReq.Headers.Get(SessionHeader))
+			}
+		})
+	}
+}
+
+func TestResolveSessionID_GeneratesUUIDWithoutCacheKey(t *testing.T) {
+	ctx := context.Background()
+	withoutKey := resolveSessionID(ctx, &llm.Request{})
+	withBlankKey := resolveSessionID(ctx, &llm.Request{PromptCacheKey: lo.ToPtr(" \t ")})
+
+	_, err := uuid.Parse(withoutKey)
 	require.NoError(t, err)
-	assert.NotEmpty(t, httpReq.Headers.Get(SessionHeader))
+	_, err = uuid.Parse(withBlankKey)
+	require.NoError(t, err)
+	assert.NotEqual(t, withoutKey, withBlankKey)
 }
 
 func TestWithSessionHeader_PreservesCustomizedOutboundCapabilities(t *testing.T) {

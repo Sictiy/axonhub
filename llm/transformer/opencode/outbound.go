@@ -283,6 +283,12 @@ func resolveSessionID(ctx context.Context, llmReq *llm.Request) string {
 		}
 	}
 
+	if llmReq != nil && llmReq.PromptCacheKey != nil {
+		if sessionID := strings.TrimSpace(*llmReq.PromptCacheKey); sessionID != "" {
+			return sessionID
+		}
+	}
+
 	return uuid.NewString()
 }
 
