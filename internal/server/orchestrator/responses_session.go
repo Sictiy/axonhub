@@ -444,6 +444,18 @@ func rawResponseSessionValuesSize(values []json.RawMessage) int {
 	return total
 }
 
+func (s *responsesSessionStore) withHTTPSessionID(ctx context.Context, previous string) context.Context {
+	sessionID, _ := shared.GetSessionID(ctx)
+	explicit := strings.TrimSpace(sessionID) != "" && !shared.IsFallbackSessionID(ctx)
+	if record := s.lookup(ctx, previous); record != nil && record.sessionID != "" {
+		sessionID = record.sessionID
+	}
+	if explicit {
+		return shared.WithSessionID(ctx, sessionID)
+	}
+	return shared.WithFallbackSessionID(ctx, responseSessionID(sessionID))
+}
+
 func responseSessionID(sessionID string) string {
 	if sessionID != "" {
 		return sessionID

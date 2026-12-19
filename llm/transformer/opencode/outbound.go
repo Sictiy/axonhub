@@ -277,16 +277,20 @@ func resolveSessionID(ctx context.Context, llmReq *llm.Request) string {
 		}
 	}
 
-	if sessionID, ok := shared.GetSessionID(ctx); ok {
-		if sessionID = strings.TrimSpace(sessionID); sessionID != "" {
-			return sessionID
-		}
+	contextSessionID, _ := shared.GetSessionID(ctx)
+	contextSessionID = strings.TrimSpace(contextSessionID)
+	if contextSessionID != "" && !shared.IsFallbackSessionID(ctx) {
+		return contextSessionID
 	}
 
 	if llmReq != nil && llmReq.PromptCacheKey != nil {
 		if sessionID := strings.TrimSpace(*llmReq.PromptCacheKey); sessionID != "" {
 			return sessionID
 		}
+	}
+
+	if contextSessionID != "" {
+		return contextSessionID
 	}
 
 	return uuid.NewString()

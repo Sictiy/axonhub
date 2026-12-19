@@ -7,6 +7,11 @@ import (
 // sessionContextKey is the key used to store and retrieve the session ID from the context.
 type sessionContextKey struct{}
 
+type sessionValue struct {
+	id       string
+	fallback bool
+}
+
 // sessionScopeContextKey is the key used to namespace client-provided session IDs.
 type sessionScopeContextKey struct{}
 
@@ -22,13 +27,24 @@ type responsesAPIContextKey struct{}
 // 1. Prompt Caching: Providers like Anthropic use session/trace IDs to optimize cache hits.
 // 2. Tracing: It allows linking the transformation pipeline with the unified tracing system (AH-Trace-Id).
 func WithSessionID(ctx context.Context, sessionID string) context.Context {
-	return context.WithValue(ctx, sessionContextKey{}, sessionID)
+	return context.WithValue(ctx, sessionContextKey{}, sessionValue{id: sessionID})
+}
+
+// WithFallbackSessionID sets an internal session ID that providers may defer to a client cache key.
+func WithFallbackSessionID(ctx context.Context, sessionID string) context.Context {
+	return context.WithValue(ctx, sessionContextKey{}, sessionValue{id: sessionID, fallback: true})
+}
+
+// IsFallbackSessionID reports whether the session ID was assigned as a fallback.
+func IsFallbackSessionID(ctx context.Context) bool {
+	session, _ := ctx.Value(sessionContextKey{}).(sessionValue)
+	return session.fallback
 }
 
 // GetSessionID retrieves the session ID from the context.
 func GetSessionID(ctx context.Context) (string, bool) {
-	sessionID, ok := ctx.Value(sessionContextKey{}).(string)
-	return sessionID, ok
+	session, ok := ctx.Value(sessionContextKey{}).(sessionValue)
+	return session.id, ok
 }
 
 // WithSessionScope sets a trusted server-side namespace for session-scoped upstream state.

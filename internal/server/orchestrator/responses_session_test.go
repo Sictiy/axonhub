@@ -11,11 +11,54 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/looplj/axonhub/llm/auth"
 	"github.com/looplj/axonhub/llm/httpclient"
 	"github.com/looplj/axonhub/llm/streams"
 	openairesponses "github.com/looplj/axonhub/llm/transformer/openai/responses"
+	"github.com/looplj/axonhub/llm/transformer/opencode"
 	"github.com/looplj/axonhub/llm/transformer/shared"
 )
+
+func TestResponsesHTTPSessionPreservesOpenCodeCacheAffinity(t *testing.T) {
+	store := newResponsesSessionStore()
+	ctx := shared.WithSessionScope(shared.WithResponsesAPI(context.Background()), "api-key:1")
+	inbound := openairesponses.NewInboundTransformer()
+	outbound, err := opencode.NewOutboundTransformerWithConfig(&opencode.Config{
+		BaseURL:        "https://opencode.ai/zen/go",
+		APIKeyProvider: auth.NewStaticKeyProvider("test-key"),
+	})
+	require.NoError(t, err)
+
+	body := []byte(`{"model":"deepseek-v4.1-flash","input":"Hello","prompt_cache_key":"harness-cache-key"}`)
+	sessionHeader := func(ctx context.Context, body []byte) string {
+		t.Helper()
+		request, err := inbound.TransformRequest(ctx, &httpclient.Request{Body: body})
+		require.NoError(t, err)
+		httpReq, err := outbound.TransformRequest(ctx, request)
+		require.NoError(t, err)
+		return httpReq.Headers.Get(opencode.SessionHeader)
+	}
+
+	first := store.withHTTPSessionID(ctx, "")
+	second := store.withHTTPSessionID(ctx, "")
+	firstID, _ := shared.GetSessionID(first)
+	secondID, _ := shared.GetSessionID(second)
+	require.NotEqual(t, firstID, secondID)
+	require.Equal(t, "harness-cache-key", sessionHeader(first, body))
+	require.Equal(t, "harness-cache-key", sessionHeader(second, body))
+
+	store.record(first, body, []byte(`{"id":"resp_1","status":"completed","output":[]}`))
+	continued := store.withHTTPSessionID(ctx, "resp_1")
+	continuedID, _ := shared.GetSessionID(continued)
+	require.Equal(t, firstID, continuedID)
+	require.Equal(t, "harness-cache-key", sessionHeader(continued, body))
+
+	noKey := []byte(`{"model":"deepseek-v4.1-flash","input":"Hello"}`)
+	require.Equal(t, firstID, sessionHeader(continued, noKey))
+
+	explicit := store.withHTTPSessionID(shared.WithSessionID(ctx, "client-session"), "")
+	require.Equal(t, "client-session", sessionHeader(explicit, body))
+}
 
 func TestResponsesSessionStoreExpandsPreviousResponseForAnyUpstreamTransport(t *testing.T) {
 	store := newResponsesSessionStore()
