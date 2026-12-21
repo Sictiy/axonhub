@@ -34,6 +34,7 @@ type PlaygroundResponseError struct {
 type PlaygroundHandlersParams struct {
 	fx.In
 
+	ProjectService              *biz.ProjectService
 	ChannelService              *biz.ChannelService
 	ModelService                *biz.ModelService
 	DefaultSelector             *orchestrator.DefaultSelector
@@ -51,12 +52,15 @@ type PlaygroundHandlersParams struct {
 }
 
 type PlaygroundHandlers struct {
+	ProjectService             *biz.ProjectService
+	fingerprint                playgroundFingerprintBank
 	ChannelService             *biz.ChannelService
 	ChatCompletionOrchestrator *orchestrator.ChatCompletionOrchestrator
 }
 
 func NewPlaygroundHandlers(params PlaygroundHandlersParams) *PlaygroundHandlers {
 	return &PlaygroundHandlers{
+		ProjectService: params.ProjectService,
 		ChannelService: params.ChannelService,
 		ChatCompletionOrchestrator: orchestrator.NewChatCompletionOrchestrator(
 			params.ChannelService,

@@ -39,6 +39,7 @@ import { Response as UIResponse } from '@/components/ai-elements/response';
 import { AutoCompleteSelect } from '@/components/auto-complete-select';
 import { useAllChannelSummarys } from '@/features/channels/data/channels';
 import { useQueryModels } from '@/features/models/data/models';
+import { PlaygroundFingerprint } from './fingerprint';
 import { readSelection, resolveSelection, writeSelection, type PlaygroundModelSource } from './selection';
 
 function PlaygroundImageButton() {
@@ -146,7 +147,7 @@ export default function Playground() {
   }, [modelSource]);
 
   const { accessToken } = useAuthStore((state) => state.auth);
-  const { user, hasSystemScope } = usePermissions();
+  const { user, hasSystemScope, hasScope } = usePermissions();
   const canUseModelGateway = hasSystemScope('read_channels');
 
   // 获取 channels 数据
@@ -491,6 +492,15 @@ export default function Playground() {
                   </p>
                 )}
               </div>
+
+              {modelSource === 'channel' && selectedProjectId && hasSystemScope('read_channels') && hasScope('write_requests') && (
+                <PlaygroundFingerprint
+                  key={JSON.stringify([selectedProjectId, selectedChannel, model])}
+                  projectId={selectedProjectId}
+                  channelId={selectedChannel}
+                  model={model}
+                />
+              )}
 
               <div className='space-y-3'>
                 <div className='flex items-center justify-between gap-2'>

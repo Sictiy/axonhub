@@ -15,6 +15,7 @@ import (
 
 	"github.com/looplj/axonhub/internal/contexts"
 	"github.com/looplj/axonhub/internal/ent"
+	entchannel "github.com/looplj/axonhub/internal/ent/channel"
 	"github.com/looplj/axonhub/internal/ent/model"
 	"github.com/looplj/axonhub/internal/log"
 	"github.com/looplj/axonhub/internal/objects"
@@ -1137,6 +1138,8 @@ func matchChannelTagsFilter(allowedTags []string, matchMode objects.ChannelTagsM
 type SpecifiedChannelSelector struct {
 	ChannelService *biz.ChannelService
 	ChannelID      objects.GUID
+	// EnabledOnly restricts user-facing probes to channels currently enabled.
+	EnabledOnly bool
 	// SelectedAPIKey, if non-empty, forces the outbound to use this specific API key.
 	// Used by the channel key test flow to test a single key.
 	SelectedAPIKey string
@@ -1159,6 +1162,10 @@ func (s *SpecifiedChannelSelector) Select(ctx context.Context, req *llm.Request)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("failed to get channel for test: %w", err)
+	}
+
+	if s.EnabledOnly && channel.Status != entchannel.StatusEnabled {
+		return nil, nil
 	}
 
 	entries := channel.GetModelEntries()
