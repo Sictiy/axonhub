@@ -7,13 +7,14 @@ import { Button } from '@/components/ui/button';
 
 interface FingerprintResult {
   decision: 'scored' | 'partial' | 'unscorable' | 'not_model';
-  candidates: { model: string; display_name: string }[] | null;
+  candidates: { model: string; display_name: string; probability: number | null }[] | null;
   probability: number | null;
   used_samples: number;
   failed_samples: number;
   bank_built_at: string;
   requested_model: string;
   routed_model?: string;
+  tested_at: string;
 }
 
 export function PlaygroundFingerprint({ projectId, channelId, model }: { projectId: string; channelId: string; model: string }) {
@@ -108,11 +109,24 @@ export function PlaygroundFingerprint({ projectId, channelId, model }: { project
           {result.decision === 'partial' && <p>{t('playground.fingerprint.partial')}</p>}
           {(result.decision === 'unscorable' || result.decision === 'not_model') && <p>{t('playground.fingerprint.inconclusive')}</p>}
           {result.candidates && result.candidates.length > 0 && (
-            <ol className='list-decimal space-y-0.5 pl-4'>
-              {result.candidates.map((candidate) => (
-                <li key={candidate.model}>{candidate.display_name || candidate.model}</li>
-              ))}
-            </ol>
+            <>
+              <p>{t('playground.fingerprint.candidates')}</p>
+              <ol className='list-decimal space-y-0.5 pl-4'>
+                {result.candidates.map((candidate) => (
+                  <li key={candidate.model}>
+                    {candidate.display_name || candidate.model}
+                    {candidate.probability !== null && (
+                      <span className='text-muted-foreground'>
+                        {' '}
+                        {t('playground.fingerprint.candidateProbability', {
+                          value: new Intl.NumberFormat(i18n.language, { style: 'percent', maximumFractionDigits: 1 }).format(candidate.probability),
+                        })}
+                      </span>
+                    )}
+                  </li>
+                ))}
+              </ol>
+            </>
           )}
           {result.probability !== null && (
             <p>
@@ -122,6 +136,7 @@ export function PlaygroundFingerprint({ projectId, channelId, model }: { project
             </p>
           )}
           <p className='text-muted-foreground'>{t('playground.fingerprint.bank', { version: result.bank_built_at })}</p>
+          <p className='text-muted-foreground'>{t('playground.fingerprint.testedAt', { time: new Date(result.tested_at).toLocaleString(i18n.language) })}</p>
         </div>
       )}
     </section>

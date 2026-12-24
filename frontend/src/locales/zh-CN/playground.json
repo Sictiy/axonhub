@@ -42,5 +42,8 @@
   "playground.fingerprint.partial": "有效样本不足，无法估算置信度。",
   "playground.fingerprint.inconclusive": "本次无法给出可靠排名。",
   "playground.fingerprint.probability": "参考库内第一候选置信度：{{value}}",
-  "playground.fingerprint.bank": "参考库版本：{{version}}"
+  "playground.fingerprint.candidates": "匹配候选：",
+  "playground.fingerprint.candidateProbability": "置信度 {{value}}",
+  "playground.fingerprint.bank": "参考库版本：{{version}}",
+  "playground.fingerprint.testedAt": "测试时间：{{time}}"
 }

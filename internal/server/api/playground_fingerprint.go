@@ -69,6 +69,7 @@ type playgroundFingerprintResult struct {
 	BankBuiltAt    string                 `json:"bank_built_at"`
 	RequestedModel string                 `json:"requested_model"`
 	RoutedModel    string                 `json:"routed_model,omitempty"`
+	TestedAt       string                 `json:"tested_at"`
 }
 
 func (h *PlaygroundHandlers) ModelFingerprint(c *gin.Context) {
@@ -137,6 +138,7 @@ func (h *PlaygroundHandlers) ModelFingerprint(c *gin.Context) {
 		JSONError(c, status, err)
 		return
 	}
+	result.TestedAt = time.Now().UTC().Format(time.RFC3339)
 	c.JSON(http.StatusOK, result)
 }
 
@@ -163,41 +165,62 @@ func runPlaygroundFingerprint(
 	process func(context.Context, *httpclient.Request) (orchestrator.ChatCompletionResult, error),
 ) (playgroundFingerprintResult, error) {
 	result := playgroundFingerprintResult{RequestedModel: model, BankBuiltAt: bank.BuiltAt()}
+	type sampleResult struct {
+		text  string
+		route orchestrator.ResponseRoute
+		err   error
+	}
+	samples := make([]sampleResult, len(challenges))
+	var wg sync.WaitGroup
+	for i, challenge := range challenges {
+		wg.Add(1)
+		go func(i int, challenge lmfpd.Challenge) {
+			defer wg.Done()
+			if err := ctx.Err(); err != nil {
+				samples[i].err = err
+				return
+			}
+			body, err := json.Marshal(aisdk.Request{
+				Model:     model,
+				MaxTokens: lo.ToPtr(int64(8192)),
+				Messages: []aisdk.UIMessage{{
+					Role:  "user",
+					Parts: []aisdk.UIMessagePart{{Type: "text", Text: challenge.Prompt}},
+				}},
+			})
+			if err != nil {
+				samples[i].err = err
+				return
+			}
+			resp, err := process(ctx, &httpclient.Request{
+				Method: http.MethodPost, Path: "/admin/playground/fingerprint",
+				ContentType: "application/json", Body: body,
+				Headers: http.Header{"Content-Type": []string{"application/json"}},
+			})
+			if err != nil {
+				samples[i].err = err
+				return
+			}
+			text, err := collectFingerprintText(ctx, resp.ChatCompletionStream)
+			if err != nil {
+				samples[i].err = err
+				return
+			}
+			samples[i] = sampleResult{text: text, route: resp.Route}
+		}(i, challenge)
+	}
+	wg.Wait()
+
 	outputs := make([]lmfpd.Output, 0, len(challenges))
 	var route orchestrator.ResponseRoute
-
-	for _, challenge := range challenges {
-		if err := ctx.Err(); err != nil {
-			return result, err
-		}
-		body, err := json.Marshal(aisdk.Request{
-			Model:     model,
-			MaxTokens: lo.ToPtr(int64(8192)),
-			Messages: []aisdk.UIMessage{{
-				Role:  "user",
-				Parts: []aisdk.UIMessagePart{{Type: "text", Text: challenge.Prompt}},
-			}},
-		})
-		if err != nil {
-			return result, err
-		}
-		resp, err := process(ctx, &httpclient.Request{
-			Method: http.MethodPost, Path: "/admin/playground/fingerprint",
-			ContentType: "application/json", Body: body,
-			Headers: http.Header{"Content-Type": []string{"application/json"}},
-		})
-		if err != nil {
+	for _, sample := range samples {
+		if sample.err != nil || sample.route.ChannelID != channelID ||
+			(len(outputs) > 0 && sample.route != route) {
 			result.FailedSamples++
 			continue
 		}
-		text, err := collectFingerprintText(ctx, resp.ChatCompletionStream)
-		if err != nil || resp.Route.ChannelID != channelID ||
-			(len(outputs) > 0 && resp.Route != route) {
-			result.FailedSamples++
-			continue
-		}
-		route = resp.Route
-		outputs = append(outputs, lmfpd.Output{Text: text, ExpectedCount: challenge.ExpectedCount})
+		route = sample.route
+		outputs = append(outputs, lmfpd.Output{Text: sample.text, ExpectedCount: challenges[len(outputs)].ExpectedCount})
 	}
 
 	if err := ctx.Err(); err != nil {

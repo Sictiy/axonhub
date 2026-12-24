@@ -42,5 +42,8 @@
   "playground.fingerprint.partial": "Not enough valid samples for a confidence estimate.",
   "playground.fingerprint.inconclusive": "No reliable ranking from this run.",
   "playground.fingerprint.probability": "Top match confidence within this bank: {{value}}",
-  "playground.fingerprint.bank": "Reference bank: {{version}}"
+  "playground.fingerprint.candidates": "Matching candidates:",
+  "playground.fingerprint.candidateProbability": "confidence {{value}}",
+  "playground.fingerprint.bank": "Reference bank: {{version}}",
+  "playground.fingerprint.testedAt": "Test time: {{time}}"
 }
