@@ -166,9 +166,10 @@ func runPlaygroundFingerprint(
 ) (playgroundFingerprintResult, error) {
 	result := playgroundFingerprintResult{RequestedModel: model, BankBuiltAt: bank.BuiltAt()}
 	type sampleResult struct {
-		text  string
-		route orchestrator.ResponseRoute
-		err   error
+		text          string
+		expectedCount int
+		route        orchestrator.ResponseRoute
+		err          error
 	}
 	samples := make([]sampleResult, len(challenges))
 	var wg sync.WaitGroup
@@ -206,7 +207,7 @@ func runPlaygroundFingerprint(
 				samples[i].err = err
 				return
 			}
-			samples[i] = sampleResult{text: text, route: resp.Route}
+			samples[i] = sampleResult{text: text, expectedCount: challenge.ExpectedCount, route: resp.Route}
 		}(i, challenge)
 	}
 	wg.Wait()
@@ -220,7 +221,7 @@ func runPlaygroundFingerprint(
 			continue
 		}
 		route = sample.route
-		outputs = append(outputs, lmfpd.Output{Text: sample.text, ExpectedCount: challenges[len(outputs)].ExpectedCount})
+		outputs = append(outputs, lmfpd.Output{Text: sample.text, ExpectedCount: sample.expectedCount})
 	}
 
 	if err := ctx.Err(); err != nil {
